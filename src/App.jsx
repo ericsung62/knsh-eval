@@ -174,27 +174,32 @@ async function submitScoresToSheet(judgeLabel, scoreMap) {
 function BrandLogo() {
   const [imgFailed, setImgFailed] = useState(false);
   const src = `${import.meta.env.BASE_URL}logo.png`;
-  return (
-    <div className="flex flex-col items-start gap-0.5 min-w-0">
-      {!imgFailed ? (
-        <img
-          src={src}
-          alt="康軒文教集團"
-          onError={() => setImgFailed(true)}
-          className="knsh-logo-plain h-9 sm:h-11 w-auto object-contain shrink-0"
-        />
-      ) : (
-        <svg viewBox="0 0 48 48" className="h-9 w-9 shrink-0" aria-label="康軒文教集團">
-          <polygon points="24,3 43,14 24,25 5,14" fill="#1e3a8a" />
-          <polygon points="5,14 24,25 24,45 5,34" fill="#3730a3" />
-          <polygon points="43,14 43,34 24,45 24,25" fill="#65a30d" />
-        </svg>
-      )}
-      <h1 className="text-[11px] sm:text-sm md:text-base font-bold text-black leading-tight whitespace-nowrap truncate max-w-full">
-        編務一、二處流程自動化專案
-      </h1>
-    </div>
-  );
+  }
+
+
+function formatUnitShort(unit) {
+  const raw = String(unit || "").trim();
+  if (!raw) return "";
+  const map = {
+    "一": "1", "二": "2", "三": "3", "四": "4", "五": "5",
+    "六": "6", "七": "7", "八": "8", "九": "9", "十": "10",
+  };
+  const replaced = raw.replace(/[一二三四五六七八九十]/g, (ch) => map[ch] || ch);
+  const m = replaced.match(/編(?:務)?s*(d+)s*(部|處)/);
+  if (m) return `編${m[1]}${m[2]}`;
+  return replaced.replace(/^編務/, "編");
+}
+
+function splitJudgeDisplay(judgeLabel, roleTitle) {
+  const parts = String(judgeLabel || "").trim().split(/\s+/).filter(Boolean);
+  if (roleTitle) {
+    const name = parts.length >= 2 ? parts[parts.length - 1] : (parts[0] || judgeLabel || "");
+    return { name, role: String(roleTitle).trim() };
+  }
+  if (parts.length >= 2) {
+    return { name: parts[parts.length - 1], role: parts.slice(0, -1).join("") };
+  }
+  return { name: judgeLabel || "", role: "" };
 }
 
 function AdminDashboard() {
@@ -258,6 +263,7 @@ function AdminDashboard() {
   const medals = ["金牌", "銀牌", "銅牌"];
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900">
+        <div className="flex justify-end mb-3"><a href="#podium" target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-[#ffe100] hover:bg-[#fff066] text-slate-950 transition">前三名公布頁</a></div>
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 py-2.5">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
           <BrandLogo />
@@ -308,7 +314,7 @@ function AdminDashboard() {
                   <tr key={row.id} className="border-b border-slate-100">
                     <td className="py-2.5 px-2 font-semibold">#{row.id}</td>
                     <td className="py-2.5 px-2 whitespace-nowrap">{row.team}</td>
-                    <td className="py-2.5 px-2">{row.unit} / {row.name}</td>
+                    <td className="py-2.5 px-2">{formatUnitShort(row.unit)} / {row.name}</td>
                     <td className="py-2.5 px-2">{row.title}</td>
                     <td className="py-2.5 px-2 text-right">{row.count}</td>
                     <td className="py-2.5 px-2 text-right">{row.total}</td>
@@ -371,11 +377,270 @@ function AdminGate() {
   );
 }
 
-export default function App() {
+function GoldMedalIcon() {
+  return (
+    <svg viewBox="0 0 48 48" className="w-10 h-10 shrink-0 drop-shadow-[0_0_12px_rgba(255,224,0,0.85)]" aria-label="第一名金牌">
+      <defs>
+        <linearGradient id="knshGoldRibbon" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#005aa9" />
+        </linearGradient>
+        <linearGradient id="knshGoldCoin" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fff799" />
+          <stop offset="48%" stopColor="#ffe100" />
+          <stop offset="100%" stopColor="#d49b00" />
+        </linearGradient>
+      </defs>
+      <path d="M13 4h9l3 11h-7L13 4z" fill="url(#knshGoldRibbon)" />
+      <path d="M35 4h-9l-3 11h7L35 4z" fill="url(#knshGoldRibbon)" />
+      <circle cx="24" cy="30" r="14" fill="url(#knshGoldCoin)" stroke="#fff36b" strokeWidth="2" />
+      <path d="M24 21.5l2.5 5.1 5.6.8-4.1 4 1 5.6-5-2.6-5 2.6 1-5.6-4.1-4 5.6-.8z" fill="#fffbe0" />
+    </svg>
+  );
+}
+
+function PodiumRevealPage({ proposals = [], scoresByKey = {}, judges = [] }) {
+  // 揭曉階段：0 = 準備中（神秘幕布）, 1 = 公布第3名, 2 = 公布第2名, 3 = 公布第1名
+  const [stage, setStage] = useState(0);
+  const [burstKey, setBurstKey] = useState(0);
+
+  const ranked = useMemo(() => {
+    const safeProposals = Array.isArray(proposals) && proposals.length
+      ? proposals
+      : (typeof PROPOSALS !== "undefined" && Array.isArray(PROPOSALS) ? PROPOSALS : []);
+    const rawScores = scoresByKey && typeof scoresByKey === "object" ? scoresByKey : {};
+
+    const teamMap = new Map();
+    for (const p of safeProposals) {
+      const teamName = (p.team || "未分隊").trim();
+      if (!teamMap.has(teamName)) {
+        teamMap.set(teamName, { team: teamName, members: [] });
+      }
+      teamMap.get(teamName).members.push(p);
+    }
+
+    const teamRows = Array.from(teamMap.values()).map((group, idx) => {
+      let teamSum = 0;
+      let scoreCount = 0;
+      const names = [];
+
+      for (const p of group.members) {
+        const personName = (p.name || p.nomineeName || "").trim();
+        if (personName && !names.includes(personName)) names.push(personName);
+
+        const directVal = rawScores[p.id] ?? rawScores[String(p.id)];
+        if (typeof directVal === "number" || (typeof directVal === "string" && directVal !== "")) {
+          const n = Number(directVal);
+          if (!Number.isNaN(n)) {
+            teamSum += n;
+            scoreCount += 1;
+          }
+        } else if (directVal && typeof directVal === "object") {
+          for (const v of Object.values(directVal)) {
+            const n = Number(v);
+            if (!Number.isNaN(n)) {
+              teamSum += n;
+              scoreCount += 1;
+            }
+          }
+        } else {
+          const suffix = `_${p.team}_${personName}`;
+          for (const [k, v] of Object.entries(rawScores)) {
+            if (k.endsWith(suffix) || k === String(p.id) || k.endsWith(`_${p.id}`)) {
+              if (v && typeof v === "object") {
+                for (const subV of Object.values(v)) {
+                  const n = Number(subV);
+                  if (!Number.isNaN(n)) {
+                    teamSum += n;
+                    scoreCount += 1;
+                  }
+                }
+              } else {
+                const n = Number(v);
+                if (!Number.isNaN(n)) {
+                  teamSum += n;
+                  scoreCount += 1;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const memberCount = Math.max(1, group.members.length);
+      return {
+        id: idx + 1,
+        team: group.team,
+        memberNames: names.join("、"),
+        memberCount: group.members.length,
+        count: scoreCount,
+        sum: teamSum,
+        avg: teamSum / memberCount,
+      };
+    });
+
+    return teamRows
+      .sort((a, b) => (b.avg - a.avg) || (b.sum - a.sum) || a.team.localeCompare(b.team, "zh-Hant"))
+      .slice(0, 3);
+  }, [proposals, scoresByKey, judges]);
+
+  const targetRank = stage === 0 ? 3 : stage === 1 ? 2 : stage === 2 ? 1 : 0;
+  const nextLabel =
+    stage === 0 ? "公布第三名" :
+    stage === 1 ? "公布第二名" :
+    stage === 2 ? "公布第一名" : "重新播放揭曉";
+
+  const handleRevealNext = () => {
+    setStage((prev) => {
+      const next = Math.min(3, prev + 1);
+      if (next > 0) setBurstKey((k) => k + 1);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.code === "Space" || e.code === "Enter") {
+        if (stage < 3) {
+          e.preventDefault();
+          handleRevealNext();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [stage]);
+
+  const slots = [
+    { rank: 2, label: "第二名", revealed: stage >= 2, orderClass: "order-2 md:order-1 md:mt-10", medal: "🥈" },
+    { rank: 1, label: "第一名", revealed: stage >= 3, orderClass: "order-1 md:order-2 md:-mt-4", medal: "🥇" },
+    { rank: 3, label: "第三名", revealed: stage >= 1, orderClass: "order-3 md:order-3 md:mt-16", medal: "🥉" },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,#17325c_0%,#091326_65%,#050914_100%)] text-white px-4 py-8 relative overflow-hidden">
+      {burstKey > 0 && (
+        <div key={burstKey} className="knsh-confetti-layer pointer-events-none fixed inset-0 z-20" aria-hidden="true">
+          {Array.from({ length: 28 }).map((_, i) => (
+            <span
+              key={i}
+              className="knsh-confetti"
+              style={{
+                left: `${(i * 3.7) % 100}%`,
+                animationDelay: `${(i % 7) * 0.06}s`,
+                backgroundColor: ["#facc15", "#76b82a", "#38bdf8", "#f472b6", "#ffffff"][i % 5],
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="max-w-5xl mx-auto relative z-10">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+          <div>
+            <p className="text-xs uppercase tracking-[0.25em] text-lime-300/90 font-semibold">Knsh-eval · 榮譽榜揭曉</p>
+            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-wide mt-1">
+              {stage === 0 ? "前三名即將揭曉……" : stage === 1 ? "第三名揭曉！" : stage === 2 ? "第二名揭曉！" : "冠軍誕生 · 第一名！"}
+            </h1>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setStage(0)}
+              className="px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 hover:bg-slate-700 border border-white/15 transition"
+            >
+              重設幕布
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white/5 border border-white/15 rounded-2xl p-5 mb-8 flex flex-col sm:flex-row items-center justify-between gap-4 backdrop-blur">
+          <div className="flex items-center gap-3">
+            <span className="inline-block w-3 h-3 rounded-full bg-lime-400 animate-ping" />
+            <span className="text-sm sm:text-base text-slate-200">
+              {targetRank > 0
+                ? `準備公布第 ${targetRank === 3 ? "三" : targetRank === 2 ? "二" : "一"} 名（按空白鍵或下方按鈕揭曉）`
+                : "前三名已全數公布完成"}
+            </span>
+          </div>
+          {stage < 3 ? (
+            <button
+              type="button"
+              onClick={handleRevealNext}
+              className="px-6 py-3 rounded-xl text-base font-bold bg-[#76b82a] hover:bg-[#86cc35] text-slate-950 shadow-[0_0_28px_rgba(118,184,42,0.55)] transition active:scale-95 cursor-pointer"
+            >
+              {nextLabel}
+            </button>
+          ) : (
+            <span className="px-4 py-2 rounded-xl text-sm font-semibold bg-white/10 text-lime-200 border border-white/15">
+              已全數公布（可按「重設幕布」）
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-end">
+          {slots.map((slot) => {
+            const item = ranked[slot.rank - 1];
+            const isChampion = slot.rank === 1;
+            return (
+              <div
+                key={slot.rank}
+                className={`${slot.orderClass} rounded-3xl p-6 border transition-all duration-700 ${
+                  slot.revealed
+                    ? isChampion
+                      ? "bg-gradient-to-b from-[#ffe600]/35 via-[#ffd000]/20 to-slate-900/90 border-[#ffe600] shadow-[0_0_52px_rgba(255,224,0,0.65)] knsh-reveal-pop"
+                      : "bg-slate-900/85 border-lime-400/70 shadow-[0_0_26px_rgba(118,184,42,0.22)] knsh-reveal-pop"
+                    : "bg-slate-900/60 border-white/15 knsh-mystery-pulse"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <span className="text-3xl">{slot.revealed ? (slot.rank === 1 ? <GoldMedalIcon /> : slot.medal) : "❓"}</span>
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-lime-200">
+                    {slot.label}
+                  </span>
+                </div>
+
+                {!slot.revealed ? (
+                  <div className="py-10 text-center space-y-2">
+                    <div className="text-4xl font-black tracking-[0.35em] text-white/70 animate-pulse">???</div>
+                    <p className="text-xs text-slate-400">點擊上方「{nextLabel}」揭曉</p>
+                  </div>
+                ) : item ? (
+                  <div className="space-y-3">
+                    <div className="text-2xl font-extrabold text-white">{item.team}</div>
+                    <div className="text-sm text-lime-200/95 leading-relaxed min-h-[2.5rem]">{item.memberNames}</div>
+                    <div className="pt-3 border-t border-white/15 flex items-baseline justify-between">
+                      <span className="text-xs text-slate-300">平均</span>
+                      <span className="text-3xl font-black text-[#ffe600]">{item.avg.toFixed(1)}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-10 text-center text-slate-400 text-sm">尚無資料</div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function App() {
   const [adminMode, setAdminMode] = useState(() => isAdminRoute());
   const [currentJudge, setCurrentJudge] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem(STORAGE_KEYS.currentJudge) || ""));
   const [selectedJudge, setSelectedJudge] = useState(() => (typeof window === "undefined" ? JUDGES[0] : localStorage.getItem(STORAGE_KEYS.currentJudge) || localStorage.getItem(STORAGE_KEYS.lastJudge) || JUDGES[0]));
   const [scores, setScores] = useState(() => readDraft(typeof window === "undefined" ? "" : localStorage.getItem(STORAGE_KEYS.currentJudge) || ""));
+
+  if (typeof window !== "undefined" && window.location.hash === "#podium") {
+    return (
+      <PodiumRevealPage
+        proposals={Array.isArray(PROPOSALS) ? PROPOSALS : []}
+        scoresByKey={scores}
+        judges={Array.isArray(JUDGES) ? JUDGES : []}
+      />
+    );
+  }
   const [selectedTeam, setSelectedTeam] = useState("全部隊伍");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -570,4 +835,4 @@ export default function App() {
   );
 }
 
-
+export default App;
