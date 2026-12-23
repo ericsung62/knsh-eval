@@ -175,7 +175,28 @@ async function submitScoresToSheet(judgeLabel, scoreMap) {
 function BrandLogo() {
   const [imgFailed, setImgFailed] = useState(false);
   const src = `${import.meta.env.BASE_URL}logo.png`;
-  }
+
+  return (
+    <div className="flex items-center gap-2.5 min-w-0">
+      {!imgFailed ? (
+        <img
+          src={src}
+          alt="康軒文教"
+          onError={() => setImgFailed(true)}
+          className="h-8 w-auto object-contain shrink-0"
+        />
+      ) : null}
+      <div className="min-w-0 leading-tight">
+        <div className="text-sm sm:text-base font-extrabold text-[#005aa9] truncate">
+          編務一二處流程自動化專案
+        </div>
+        <div className="text-[11px] text-slate-500 truncate">
+          評分系統
+        </div>
+      </div>
+    </div>
+  );
+}
 
 
 function formatUnitShort(unit = "") {
