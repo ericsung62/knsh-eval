@@ -24,7 +24,7 @@ const JUDGES = [
   "編二處編輯六部經理 李思穎",
   "編二處編輯七部經理 張瀞予",
   "編二處編輯八部經理 呂錫寬",
-  "編九部經理 曾國融",
+  "編二處編輯九部經理 曾國融",
   "編二處美編二部經理 張淑惠",
 ];
 
@@ -178,22 +178,7 @@ function BrandLogo() {
 
 
 function formatUnitShort(unit = "") {
-  const raw = String(unit || "").trim();
-  if (!raw) return "";
-
-  // 1. 若已有「編輯X部」或「美編X部」等「X部」，直接回傳部名（不列編X處）
-  const deptMatch = raw.match(/(?:編輯|美編)?[^\s、/／]+部/);
-  if (deptMatch) {
-    return deptMatch[0].replace(/^編(?=[一二三四五六七八九十0-9]+部)/, "編輯");
-  }
-
-  // 2. 若為「編X處」或「X處」，統一轉為「編X處」
-  const officeMatch = raw.match(/編?([^\s、/／]+處)/);
-  if (officeMatch) {
-    return `編${officeMatch[1]}`;
-  }
-
-  return raw;
+  return String(unit || "").trim();
 }
 
 function splitJudgeDisplay(judgeLabel, roleTitle) {
