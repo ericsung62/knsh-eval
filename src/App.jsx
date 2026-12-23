@@ -8,6 +8,7 @@ const STORAGE_KEYS = {
   lastJudge: "ksh_eval_last_judge_v1",
   draftPrefix: "ksh_eval_draft_v1_",
   backupScores: "ksh_eval_backup_scores_v1",
+  mvpSelection: "ksh_eval_mvp_ids_v1",
 };
 
 const JUDGES = [
@@ -199,6 +200,13 @@ function AdminDashboard() {
   const [sortBy, setSortBy] = useState("id");
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [mvpIds, setMvpIds] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.mvpSelection) || "[]");
+      return Array.isArray(saved) ? saved.map(Number) : [];
+    } catch { return []; }
+  });
+  const [showMvpPicker, setShowMvpPicker] = useState(false);
 
   const loadRows = async () => {
     setLoading(true); setErrorMsg("");
@@ -228,7 +236,35 @@ function AdminDashboard() {
       const total = matched.reduce((a, r) => a + Number(r.score), 0);
       return { ...p, count: matched.length, total, avg: matched.length ? total / matched.length : 0 };
     });
-    const ranked = [...stats].sort((a, b) => (sortBy === "total" ? b.total - a.total || b.avg - a.avg : b.avg - a.avg || b.total - a.total));
+    const teamMap = new Map();
+    stats.forEach((s) => {
+      const teamName = s.team || "未分隊";
+      if (!teamMap.has(teamName)) {
+        teamMap.set(teamName, { team: teamName, members: [], count: 0, total: 0 });
+      }
+      const g = teamMap.get(teamName);
+      if (s.name && !g.members.includes(s.name)) g.members.push(s.name);
+      g.count += s.count;
+      g.total += s.total;
+    });
+    const ranked = Array.from(teamMap.values())
+      .map((g, idx) => ({
+        id: idx + 1,
+        team: g.team,
+        memberNames: g.members.join("、"),
+        memberCount: g.members.length,
+        count: g.count,
+        total: g.total,
+        avg: g.count > 0 ? g.total / g.count : 0,
+      }))
+      .sort((a, b) => {
+        const aHas = a.count > 0 ? 1 : 0;
+        const bHas = b.count > 0 ? 1 : 0;
+        if (bHas !== aHas) return bHas - aHas;
+        return sortBy === "total"
+          ? b.total - a.total || b.avg - a.avg
+          : b.avg - a.avg || b.total - a.total;
+      });
     const targetProposals = selectedTeam === "全部隊伍"
   ? PROPOSALS
   : PROPOSALS.filter((p) => p.team === selectedTeam);
@@ -261,6 +297,15 @@ const judgeProgress = JUDGES.map((judgeLabel) => {
     return [...base].sort((a, b) => (sortBy === "id" ? a.id - b.id : sortBy === "total" ? b.total - a.total : b.avg - a.avg));
   }, [summary.stats, selectedTeam, sortBy]);
 
+  const toggleMvpId = (id) => {
+    setMvpIds((prev) => {
+      const numId = Number(id);
+      const next = prev.includes(numId) ? prev.filter((x) => x !== numId) : [...prev, numId];
+      try { localStorage.setItem(STORAGE_KEYS.mvpSelection, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+
   const exportCsv = () => {
     const header = ["提案編號", "隊伍", "單位", "被評分者姓名", "主題", "已評人數", "總分", "平均分"];
     const lines = summary.stats.map((s) => [s.id, s.team, s.unit, s.name, s.title, s.count, s.total, s.avg.toFixed(2)].map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","));
@@ -280,20 +325,64 @@ const judgeProgress = JUDGES.map((judgeLabel) => {
             <button type="button" onClick={loadRows} className="min-h-[38px] px-3 rounded-lg bg-[#005aa9] text-white text-xs sm:text-sm font-semibold">{loading ? "更新中..." : "重新整理"}</button>
             <button type="button" onClick={exportCsv} className="min-h-[38px] px-3 rounded-lg bg-[#76b82a] text-white text-xs sm:text-sm font-semibold">匯出 CSV</button>
             <a href="#podium" target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-[#ffe100] hover:bg-[#fff066] text-slate-950 transition">前三名公布頁</a>
+            <button type="button" onClick={() => setShowMvpPicker((v) => !v)} className="min-h-[38px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-semibold">挑選 MVP ({mvpIds.length})</button>
+            <a href="#mvp" target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-lime-400 hover:bg-lime-300 text-slate-950 transition">個人 MVP 公布頁</a>
           </div>
         </div>
       </header>
       <main className="max-w-6xl mx-auto p-4 space-y-6">
         {errorMsg && <div className="rounded-xl bg-amber-50 border border-amber-300 px-4 py-3 text-sm text-amber-900">{errorMsg}</div>}
+        {showMvpPicker && (
+          <section className="rounded-2xl bg-white border-2 border-amber-400 p-4 space-y-3 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold">選擇個人 MVP 得獎名單（已選 {mvpIds.length} 位）</h2>
+                <p className="text-xs text-slate-500">勾選後會自動儲存，切到「個人 MVP 公布頁（#mvp）」即可逐一揭曉。</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMvpIds([]);
+                    try { localStorage.setItem(STORAGE_KEYS.mvpSelection, "[]"); } catch {}
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold"
+                >
+                  清除全部
+                </button>
+                <a href="#mvp" target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg bg-[#005aa9] text-white text-xs font-semibold">
+                  開啟公布頁
+                </a>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-80 overflow-y-auto pr-1">
+              {summary.stats.map((p) => {
+                const checked = mvpIds.includes(p.id);
+                return (
+                  <label
+                    key={p.id}
+                    className={`flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer transition ${checked ? "bg-amber-50 border-amber-500" : "bg-slate-50 border-slate-200 hover:bg-white"}`}
+                  >
+                    <input type="checkbox" checked={checked} onChange={() => toggleMvpId(p.id)} className="mt-1 accent-[#005aa9]" />
+                    <div className="min-w-0 text-xs">
+                      <div className="font-bold text-slate-900">#{p.id} {p.team}・{p.name}</div>
+                      <div className="text-slate-600 truncate">{p.title}</div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+        )}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {summary.ranked.slice(0, 3).map((item, idx) => (
-            <div key={item.id} className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
+            <div key={item.team} className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
               <div className="text-xs font-bold text-[#005aa9]">第 {idx + 1} 名・{medals[idx]}</div>
-              <div className="mt-1 text-lg font-bold">#{item.id} {item.name}（{item.team}）</div>
-              <div className="mt-1 text-sm text-slate-600">{item.title}</div>
+              <div className="mt-1 text-lg font-bold">{item.team}</div>
+              <div className="mt-1 text-sm text-slate-600">{item.memberNames}</div>
               <div className="mt-4 flex items-baseline justify-between border-t border-slate-100 pt-3">
-                <span className="text-xs text-slate-500">已評 {item.count} 人</span>
-                <span className="text-2xl font-extrabold text-[#005aa9]">{item.avg.toFixed(2)} 分</span>
+                <span className="text-xs text-slate-500">已評 {item.count} 筆</span>
+                <span className="text-2xl font-extrabold text-[#005aa9]">{item.count > 0 ? `${item.avg.toFixed(2)} 分` : "—"}</span>
               </div>
             </div>
           ))}
@@ -650,6 +739,151 @@ function PodiumRevealPage({ proposals = [], scoresByKey = {}, judges = [] }) {
   );
 }
 
+function MvpRevealPage({ proposals = [], selectedIds = [] }) {
+  const [revealedCount, setRevealedCount] = useState(0);
+  const [burstKey, setBurstKey] = useState(0);
+
+  const mvpList = useMemo(() => {
+    const safeProposals = Array.isArray(proposals) ? proposals : [];
+    const idSet = new Set((Array.isArray(selectedIds) ? selectedIds : []).map(Number));
+    return safeProposals.filter((p) => idSet.has(Number(p.id)));
+  }, [proposals, selectedIds]);
+
+  const total = mvpList.length;
+  const canRevealNext = revealedCount < total;
+
+  const handleRevealNext = () => {
+    if (!canRevealNext) return;
+    setRevealedCount((c) => c + 1);
+    setBurstKey((k) => k + 1);
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.code === "Space" || e.code === "Enter") {
+        if (canRevealNext) {
+          e.preventDefault();
+          handleRevealNext();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canRevealNext]);
+
+  return (
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,#17325c_0%,#091326_65%,#050914_100%)] text-white px-4 py-8 relative overflow-hidden">
+      {burstKey > 0 && (
+        <div key={burstKey} className="knsh-confetti-layer pointer-events-none fixed inset-0 z-20" aria-hidden="true">
+          {Array.from({ length: 24 }).map((_, i) => (
+            <span
+              key={i}
+              className="knsh-confetti"
+              style={{
+                left: `${(i * 4.2) % 100}%`,
+                animationDelay: `${(i % 7) * 0.06}s`,
+                backgroundColor: ["#facc15", "#76b82a", "#38bdf8", "#f472b6", "#ffffff"][i % 5],
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="max-w-5xl mx-auto relative z-10">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+          <div>
+            <p className="text-xs uppercase tracking-[0.25em] text-lime-300/90 font-semibold">Knsh-eval · 個人 MVP 榮譽榜</p>
+            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-wide mt-1">
+              {total === 0 ? "尚未設定個人 MVP 名單" : revealedCount === 0 ? "個人 MVP 即將揭曉……" : `已公布 ${revealedCount} / ${total} 位 MVP`}
+            </h1>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRevealedCount(0)}
+              className="px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 hover:bg-slate-700 border border-white/15 transition"
+            >
+              重設幕布
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white/5 border border-white/15 rounded-2xl p-5 mb-8 flex flex-col sm:flex-row items-center justify-between gap-4 backdrop-blur">
+          <div className="flex items-center gap-3">
+            <span className="inline-block w-3 h-3 rounded-full bg-lime-400 animate-ping" />
+            <span className="text-sm sm:text-base text-slate-200">
+              {total === 0
+                ? "請先到後台（#admin）點擊「挑選 MVP」勾選得獎者。"
+                : canRevealNext
+                  ? `準備公布第 ${revealedCount + 1} 位 MVP（按空白鍵或下方按鈕揭曉）`
+                  : "所有入選個人 MVP 已全數公布完成"}
+            </span>
+          </div>
+          {total > 0 && (
+            canRevealNext ? (
+              <button
+                type="button"
+                onClick={handleRevealNext}
+                className="px-6 py-3 rounded-xl text-base font-bold bg-[#76b82a] hover:bg-[#86cc35] text-slate-950 shadow-[0_0_28px_rgba(118,184,42,0.55)] transition active:scale-95 cursor-pointer"
+              >
+                公布下一位（{revealedCount + 1}/{total}）
+              </button>
+            ) : (
+              <span className="px-4 py-2 rounded-xl text-sm font-semibold bg-white/10 text-lime-200 border border-white/15">
+                已全數公布
+              </span>
+            )
+          )}
+        </div>
+
+        {total === 0 ? (
+          <div className="rounded-3xl bg-slate-900/70 border border-white/15 p-10 text-center text-slate-300">
+            目前尚未勾選任何個人 MVP。
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {mvpList.map((item, idx) => {
+              const revealed = idx < revealedCount;
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-3xl p-6 border transition-all duration-700 ${
+                    revealed
+                      ? "bg-gradient-to-b from-[#ffe600]/25 via-slate-900/90 to-slate-950 border-[#ffe600] shadow-[0_0_36px_rgba(255,224,0,0.35)] knsh-reveal-pop"
+                      : "bg-slate-900/60 border-white/15 knsh-mystery-pulse"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-2xl">{revealed ? <GoldMedalIcon /> : "❓"}</span>
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-lime-200">
+                      MVP #{idx + 1}
+                    </span>
+                  </div>
+
+                  {!revealed ? (
+                    <div className="py-8 text-center space-y-2">
+                      <div className="text-3xl font-black tracking-[0.3em] text-white/70 animate-pulse">???</div>
+                      <p className="text-xs text-slate-400">點一下「公布下一位」揭曉</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-lime-300 tracking-wider">{item.team}</div>
+                      <div className="text-2xl font-extrabold text-white">{item.name}</div>
+                      <div className="pt-2 border-t border-white/15 text-sm text-amber-100/95 leading-relaxed">
+                        {item.title}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [adminMode, setAdminMode] = useState(() => isAdminRoute());
   const [currentJudge, setCurrentJudge] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem(STORAGE_KEYS.currentJudge) || ""));
@@ -664,6 +898,14 @@ function App() {
         judges={Array.isArray(JUDGES) ? JUDGES : []}
       />
     );
+  }
+  if (typeof window !== "undefined" && window.location.hash === "#mvp") {
+    let selectedIds = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.mvpSelection) || "[]");
+      if (Array.isArray(raw)) selectedIds = raw.map(Number);
+    } catch {}
+    return <MvpRevealPage proposals={Array.isArray(PROPOSALS) ? PROPOSALS : []} selectedIds={selectedIds} />;
   }
   const [selectedTeam, setSelectedTeam] = useState("全部隊伍");
   const [submitting, setSubmitting] = useState(false);
