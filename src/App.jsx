@@ -205,7 +205,7 @@ function splitJudgeDisplay(judgeLabel, roleTitle) {
 function AdminDashboard() {
   const [rows, setRows] = useState([]);
   const [selectedTeam, setSelectedTeam] = useState("全部隊伍");
-  const [sortBy, setSortBy] = useState("avg");
+  const [sortBy, setSortBy] = useState("id");
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -238,13 +238,32 @@ function AdminDashboard() {
       return { ...p, count: matched.length, total, avg: matched.length ? total / matched.length : 0 };
     });
     const ranked = [...stats].sort((a, b) => (sortBy === "total" ? b.total - a.total || b.avg - a.avg : b.avg - a.avg || b.total - a.total));
-    const judgeProgress = JUDGES.map((judgeLabel) => {
-      const { name: judgeName } = parseJudgeLabel(judgeLabel);
-      const items = allRows.filter((r) => r.judge === judgeName || r.judge === judgeLabel);
-      return { judge: judgeLabel, count: items.length, lastUpdated: items.map((r) => r.updatedAt).filter(Boolean).sort().pop() || "尚未送出" };
-    });
+    const targetProposals = selectedTeam === "全部隊伍"
+  ? PROPOSALS
+  : PROPOSALS.filter((p) => p.team === selectedTeam);
+const targetIds = new Set(targetProposals.map((p) => p.id));
+const targetNames = new Set(targetProposals.map((p) => p.name));
+const targetTotal = targetProposals.length;
+
+const judgeProgress = JUDGES.map((judgeLabel) => {
+  const { name: judgeName } = parseJudgeLabel(judgeLabel);
+  const items = allRows.filter((r) => {
+    const sameJudge = r.judge === judgeName || r.judge === judgeLabel;
+    if (!sameJudge) return false;
+    if (selectedTeam === "全部隊伍") return true;
+    return targetIds.has(Number(r.proposalId)) || (r.nomineeName && targetNames.has(r.nomineeName));
+  });
+  const done = targetTotal > 0 && items.length >= targetTotal;
+  return {
+    judge: judgeLabel,
+    count: items.length,
+    total: targetTotal,
+    done,
+    lastUpdated: items.map((r) => r.updatedAt).filter(Boolean).sort().pop() || "尚未送出",
+  };
+});
     return { stats, ranked, judgeProgress };
-  }, [rows, sortBy]);
+  }, [rows, sortBy, selectedTeam]);
 
   const filteredStats = useMemo(() => {
     const base = selectedTeam === "全部隊伍" ? summary.stats : summary.stats.filter((i) => i.team === selectedTeam);
@@ -263,13 +282,13 @@ function AdminDashboard() {
   const medals = ["金牌", "銀牌", "銅牌"];
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900">
-        <div className="flex justify-end mb-3"><a href="#podium" target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-[#ffe100] hover:bg-[#fff066] text-slate-950 transition">前三名公布頁</a></div>
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 py-2.5">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
           <BrandLogo />
           <div className="flex items-center gap-2 shrink-0">
             <button type="button" onClick={loadRows} className="min-h-[38px] px-3 rounded-lg bg-[#005aa9] text-white text-xs sm:text-sm font-semibold">{loading ? "更新中..." : "重新整理"}</button>
             <button type="button" onClick={exportCsv} className="min-h-[38px] px-3 rounded-lg bg-[#76b82a] text-white text-xs sm:text-sm font-semibold">匯出 CSV</button>
+            <a href="#podium" target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-[#ffe100] hover:bg-[#fff066] text-slate-950 transition">前三名公布頁</a>
           </div>
         </div>
       </header>
@@ -328,13 +347,21 @@ function AdminDashboard() {
         <section className="rounded-2xl bg-white border border-slate-200 p-4">
           <h2 className="text-base font-bold mb-3">15 位評分長官繳交進度</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {summary.judgeProgress.map((jp) => (
-              <div key={jp.judge} className="rounded-xl border border-slate-200 p-3 flex items-center justify-between">
-                <div><div className="font-semibold">{jp.judge}</div><div className="text-xs text-slate-500">{jp.lastUpdated}</div></div>
-                <span className="text-sm font-bold text-[#76b82a]">{jp.count} / 33</span>
-              </div>
-            ))}
+        {summary.judgeProgress.map((jp) => (
+          <div
+            key={jp.judge}
+            className={`rounded-xl border p-3 flex items-center justify-between transition ${jp.done ? "bg-emerald-50 border-emerald-500 text-emerald-950" : "bg-white border-slate-200"}`}
+          >
+            <div>
+              <div className="font-semibold">{jp.judge}</div>
+              <div className="text-xs text-slate-500">{jp.lastUpdated}</div>
+            </div>
+            <span className={`text-sm font-bold ${jp.done ? "text-emerald-700" : "text-[#76b82a]"}`}>
+              {jp.count} / {jp.total}
+            </span>
           </div>
+        ))}
+      </div>
         </section>
       </main>
     </div>
@@ -431,14 +458,14 @@ function PodiumRevealPage({ proposals = [], scoresByKey = {}, judges = [] }) {
         const directVal = rawScores[p.id] ?? rawScores[String(p.id)];
         if (typeof directVal === "number" || (typeof directVal === "string" && directVal !== "")) {
           const n = Number(directVal);
-          if (!Number.isNaN(n)) {
+          if (!Number.isNaN(n) && n > 0) {
             teamSum += n;
             scoreCount += 1;
           }
         } else if (directVal && typeof directVal === "object") {
           for (const v of Object.values(directVal)) {
             const n = Number(v);
-            if (!Number.isNaN(n)) {
+            if (!Number.isNaN(n) && n > 0) {
               teamSum += n;
               scoreCount += 1;
             }
@@ -450,14 +477,14 @@ function PodiumRevealPage({ proposals = [], scoresByKey = {}, judges = [] }) {
               if (v && typeof v === "object") {
                 for (const subV of Object.values(v)) {
                   const n = Number(subV);
-                  if (!Number.isNaN(n)) {
+                  if (!Number.isNaN(n) && n > 0) {
                     teamSum += n;
                     scoreCount += 1;
                   }
                 }
               } else {
                 const n = Number(v);
-                if (!Number.isNaN(n)) {
+                if (!Number.isNaN(n) && n > 0) {
                   teamSum += n;
                   scoreCount += 1;
                 }
@@ -467,7 +494,7 @@ function PodiumRevealPage({ proposals = [], scoresByKey = {}, judges = [] }) {
         }
       }
 
-      const memberCount = Math.max(1, group.members.length);
+      const avg = scoreCount > 0 ? teamSum / scoreCount : 0;
       return {
         id: idx + 1,
         team: group.team,
@@ -475,12 +502,18 @@ function PodiumRevealPage({ proposals = [], scoresByKey = {}, judges = [] }) {
         memberCount: group.members.length,
         count: scoreCount,
         sum: teamSum,
-        avg: teamSum / memberCount,
+        avg,
       };
     });
 
+    // 有分數的隊伍優先排名；完全沒填寫的排最後
     return teamRows
-      .sort((a, b) => (b.avg - a.avg) || (b.sum - a.sum) || a.team.localeCompare(b.team, "zh-Hant"))
+      .sort((a, b) => {
+        const aHas = a.count > 0 ? 1 : 0;
+        const bHas = b.count > 0 ? 1 : 0;
+        if (bHas !== aHas) return bHas - aHas;
+        return (b.avg - a.avg) || (b.sum - a.sum) || a.team.localeCompare(b.team, "zh-Hant");
+      })
       .slice(0, 3);
   }, [proposals, scoresByKey, judges]);
 
@@ -611,7 +644,7 @@ function PodiumRevealPage({ proposals = [], scoresByKey = {}, judges = [] }) {
                     <div className="text-sm text-lime-200/95 leading-relaxed min-h-[2.5rem]">{item.memberNames}</div>
                     <div className="pt-3 border-t border-white/15 flex items-baseline justify-between">
                       <span className="text-xs text-slate-300">平均</span>
-                      <span className="text-3xl font-black text-[#ffe600]">{item.avg.toFixed(1)}</span>
+                      <span className="text-3xl font-black text-[#ffe600]">{item.count > 0 ? item.avg.toFixed(1) : "—"}</span>
                     </div>
                   </div>
                 ) : (
@@ -636,7 +669,7 @@ function App() {
     return (
       <PodiumRevealPage
         proposals={Array.isArray(PROPOSALS) ? PROPOSALS : []}
-        scoresByKey={scores}
+        scoresByKey={(() => { try { const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.backupScores) || "[]"); if (Array.isArray(raw) && raw.length) { const map = {}; raw.map(normalizeSheetRow).forEach((r) => { if (r.key) map[r.key] = r.score; }); return map; } } catch {} return scores; })()}
         judges={Array.isArray(JUDGES) ? JUDGES : []}
       />
     );
