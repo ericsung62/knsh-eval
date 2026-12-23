@@ -12,6 +12,7 @@ const STORAGE_KEYS = {
 
 const JUDGES = [
   "董事長 李萬吉",
+  "資訊部協理 林怡芬",
   "總經理 黃輝鐘",
   "編一處副總 林鈺芳",
   "編二處副總 李良娉",
@@ -354,7 +355,7 @@ const judgeProgress = JUDGES.map((judgeLabel) => {
           </div>
         </section>
         <section className="rounded-2xl bg-white border border-slate-200 p-4">
-          <h2 className="text-base font-bold mb-3">5 位評分長官繳交進度</h2>
+          <h2 className="text-base font-bold mb-3">6 位評分長官繳交進度</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {summary.judgeProgress.map((jp) => (
           <div
