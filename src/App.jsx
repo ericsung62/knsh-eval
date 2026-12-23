@@ -177,17 +177,23 @@ function BrandLogo() {
   }
 
 
-function formatUnitShort(unit) {
+function formatUnitShort(unit = "") {
   const raw = String(unit || "").trim();
   if (!raw) return "";
-  const map = {
-    "一": "1", "二": "2", "三": "3", "四": "4", "五": "5",
-    "六": "6", "七": "7", "八": "8", "九": "9", "十": "10",
-  };
-  const replaced = raw.replace(/[一二三四五六七八九十]/g, (ch) => map[ch] || ch);
-  const m = replaced.match(/編(?:務)?s*(d+)s*(部|處)/);
-  if (m) return `編${m[1]}${m[2]}`;
-  return replaced.replace(/^編務/, "編");
+
+  // 1. 若已有「編輯X部」或「美編X部」等「X部」，直接回傳部名（不列編X處）
+  const deptMatch = raw.match(/(?:編輯|美編)?[^\s、/／]+部/);
+  if (deptMatch) {
+    return deptMatch[0].replace(/^編(?=[一二三四五六七八九十0-9]+部)/, "編輯");
+  }
+
+  // 2. 若為「編X處」或「X處」，統一轉為「編X處」
+  const officeMatch = raw.match(/編?([^\s、/／]+處)/);
+  if (officeMatch) {
+    return `編${officeMatch[1]}`;
+  }
+
+  return raw;
 }
 
 function splitJudgeDisplay(judgeLabel, roleTitle) {
