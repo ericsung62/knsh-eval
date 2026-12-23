@@ -530,20 +530,16 @@ function GoldMedalIcon() {
 function RevealBrandLogo() {
   const [imgFailed, setImgFailed] = useState(false);
   const src = `${import.meta.env.BASE_URL}logo.png`;
+  if (imgFailed) return null;
 
   return (
-    <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white/95 border border-white/25 shadow-sm mb-2">
-      {!imgFailed && (
-        <img
-          src={src}
-          alt="康軒文教"
-          onError={() => setImgFailed(true)}
-          className="h-7 w-auto object-contain shrink-0"
-        />
-      )}
-      <span className="text-xs sm:text-sm font-extrabold tracking-wide text-[#005aa9] whitespace-nowrap">
-        康軒文教 · KNSH-EVAL
-      </span>
+    <div className="inline-flex items-center justify-center px-3 py-2 rounded-xl bg-white/95 border border-white/25 shadow-sm shrink-0">
+      <img
+        src={src}
+        alt="康軒文教"
+        onError={() => setImgFailed(true)}
+        className="h-10 sm:h-12 w-auto object-contain"
+      />
     </div>
   );
 }
@@ -692,12 +688,14 @@ function PodiumRevealPage({ proposals = [], scoresByKey = {}, judges = [] }) {
 
       <div className="max-w-5xl mx-auto relative z-10">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
-          <div>
+          <div className="flex items-center gap-4">
             <RevealBrandLogo />
-            <p className="text-xs uppercase tracking-[0.25em] text-lime-300/90 font-semibold">Knsh-eval · 榮譽榜揭曉</p>
-            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-wide mt-1">
-              {stage === 0 ? "前三名即將揭曉……" : stage === 1 ? "第三名揭曉！" : stage === 2 ? "第二名揭曉！" : "冠軍誕生 · 第一名！"}
-            </h1>
+            <div>
+              <p className="text-xs uppercase tracking-[0.25em] text-lime-300/90 font-semibold">Knsh-eval · 榮譽榜揭曉</p>
+              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-wide mt-1">
+                {stage === 0 ? "前三名即將揭曉……" : stage === 1 ? "第三名揭曉！" : stage === 2 ? "第二名揭曉！" : "冠軍誕生 · 第一名！"}
+              </h1>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -834,12 +832,14 @@ function MvpRevealPage({ proposals = [], selectedIds = [] }) {
 
       <div className="max-w-5xl mx-auto relative z-10">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
-          <div>
+          <div className="flex items-center gap-4">
             <RevealBrandLogo />
-            <p className="text-xs uppercase tracking-[0.25em] text-lime-300/90 font-semibold">Knsh-eval · 個人 MVP 榮譽榜</p>
-            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-wide mt-1">
-              {total === 0 ? "尚未設定個人 MVP 名單" : revealedCount === 0 ? "個人 MVP 即將揭曉……" : `已公布 ${revealedCount} / ${total} 位 MVP`}
-            </h1>
+            <div>
+              <p className="text-xs uppercase tracking-[0.25em] text-lime-300/90 font-semibold">Knsh-eval · 個人 MVP 榮譽榜</p>
+              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-wide mt-1">
+                {total === 0 ? "尚未設定個人 MVP 名單" : revealedCount === 0 ? "個人 MVP 即將揭曉……" : `已公布 ${revealedCount} / ${total} 位 MVP`}
+              </h1>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
