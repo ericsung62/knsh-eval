@@ -256,6 +256,41 @@ function AdminDashboard() {
   );
 }
 
+function AdminGate() {
+const [authed, setAuthed] = useState(() => sessionStorage.getItem("ksh_admin_ok") === "1");
+const [pwd, setPwd] = useState("");
+const [err, setErr] = useState("");
+if (authed) return <AdminDashboard />;
+const handleUnlock = (e) => {
+e.preventDefault();
+if (pwd === "Kn$hKn$h") {
+  sessionStorage.setItem("ksh_admin_ok", "1");
+  setAuthed(true);
+  setErr("");
+} else {
+  setErr("密碼錯誤，請重新輸入");
+}
+};
+return (
+<div className="min-h-screen flex items-center justify-center bg-[#0b192c] px-4">
+  <form onSubmit={handleUnlock} className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#13263f] p-6 shadow-xl space-y-4">
+    <h1 className="text-xl font-bold text-white text-center">後台管理驗證</h1>
+    <input
+      type="password"
+      value={pwd}
+      onChange={(e) => setPwd(e.target.value)}
+      placeholder="請輸入管理密碼"
+      className="w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+      autoFocus
+    />
+    {err && <p className="text-sm text-rose-400">{err}</p>}
+    <button type="submit" className="w-full rounded-lg bg-blue-600 hover:bg-blue-500 py-2 font-semibold text-white transition">
+      解鎖後台
+    </button>
+  </form>
+</div>
+);
+}
 export default function App() {
   const [adminMode, setAdminMode] = useState(() => isAdminRoute());
   const [currentJudge, setCurrentJudge] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem(STORAGE_KEYS.currentJudge) || ""));
@@ -288,7 +323,7 @@ export default function App() {
     return map;
   }, [scores]);
 
-  if (adminMode) return <AdminDashboard />;
+  if (adminMode) return <AdminGate />;
 
   const handleEnter = () => {
     localStorage.setItem(STORAGE_KEYS.currentJudge, selectedJudge);
@@ -394,3 +429,4 @@ export default function App() {
     </div>
   );
 }
+
