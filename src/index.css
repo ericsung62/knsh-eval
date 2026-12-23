@@ -4,7 +4,6 @@
   --knsh-blue: #005aa9;
   --knsh-blue-dark: #003f7a;
   --knsh-green: #76b82a;
-  --knsh-green-soft: #cde29f;
   --knsh-bg: #f3f7fb;
   --knsh-surface: #ffffff;
   --knsh-ink: #0f2942;
@@ -18,85 +17,49 @@ html, body, #root {
     radial-gradient(circle at 100% 0%, rgba(0, 90, 169, 0.14), transparent 42%),
     var(--knsh-bg);
   color: var(--knsh-ink);
+  overflow-x: clip;
 }
 
 header, nav {
-  background: linear-gradient(90deg, var(--knsh-blue-dark) 0%, var(--knsh-blue) 68%, #1674c4 100%) !important;
-  color: #ffffff !important;
+  background: #ffffff !important;
+  color: #000000 !important;
   border-bottom: 3px solid var(--knsh-green) !important;
 }
 
+.knsh-logo-plain,
 header img,
-nav img,
-img[alt*="康軒"],
-img[alt*="logo" i],
-img[src*="logo" i] {
+nav img {
+  background: transparent !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.knsh-badge-id,
+.knsh-badge-id * {
+  background-color: #005aa9 !important;
+  color: #ffffff !important;
+}
+
+.knsh-card-unscored {
   background-color: #ffffff !important;
-  padding: 6px 10px !important;
-  border-radius: 10px !important;
-  border: 1px solid rgba(255, 255, 255, 0.55) !important;
-  flex-shrink: 0;
+  border: 2px solid #005aa9 !important;
 }
 
-/* 1. 深藍標題列內的文字強制白字，避免被深色工具類蓋掉 */
-header h1,
-header h2,
-header .text-slate-900,
-header .text-gray-900,
-header .text-slate-800 {
+.knsh-card-scored {
+  background-color: #f7fbf2 !important;
+  border: 2px solid #76b82a !important;
+}
+
+.knsh-team-btn.is-active {
+  background-color: #005aa9 !important;
   color: #ffffff !important;
-  white-space: nowrap;
+  border-color: #003f7a !important;
 }
 
-/* 2. 白底卡片 / 狀態列（已評、平均分、暫存於本機）內強制改回深色字 */
-.bg-white,
-.bg-white *,
-header .bg-white,
-header .bg-white *,
-header .bg-white span,
-header .bg-white p,
-header .bg-white div {
-  color: var(--knsh-ink) !important;
-}
-
-.bg-white {
-  background-color: var(--knsh-surface) !important;
-  border-color: var(--knsh-border) !important;
-}
-
-/* 3. 白底按鈕上的綠底「送出評分」維持白字 */
-.bg-white button.bg-emerald-600,
-.bg-white button.bg-green-600,
-.bg-white button.bg-lime-600,
-header .bg-white button.bg-emerald-600,
-header .bg-white button.bg-green-600,
-header .bg-white button.bg-lime-600,
-button.bg-blue-600,
-.bg-blue-600,
-.bg-emerald-600,
-.bg-green-600,
-.bg-lime-600 {
+.knsh-logout-btn {
+  background-color: #8b1e24 !important;
   color: #ffffff !important;
-}
-
-.bg-slate-50, .bg-gray-50 {
-  background-color: #eef5fb !important;
-}
-
-.border-slate-200, .border-gray-200, .border-slate-100 {
-  border-color: var(--knsh-border) !important;
-}
-
-button.bg-blue-600,
-.bg-blue-600 {
-  background-color: var(--knsh-blue) !important;
-}
-
-button.bg-blue-600:hover,
-.hover\:bg-blue-500:hover {
-  background-color: var(--knsh-blue-dark) !important;
-}
-
-.bg-emerald-600, .bg-green-600, .bg-lime-600 {
-  background-color: var(--knsh-green) !important;
+  border: 1px solid #6d1419 !important;
 }

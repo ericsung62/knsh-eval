@@ -11,9 +11,21 @@ const STORAGE_KEYS = {
 };
 
 const JUDGES = [
-  "李萬吉 董事長", "黃輝鐘 總經理", "林鈺芳 副總", "簡淑玉 經理", "唐全華 經理",
-  "李美慧 經理", "賴玉玲 經理", "李良娉 副總", "廖明利 經理", "洪郁嵐 經理",
-  "李思穎 經理", "張瀞予 經理", "呂錫寬 經理", "曾國融 經理", "張淑惠 經理",
+  "董事長 李萬吉",
+  "總經理 黃輝鐘",
+  "編一處副總 林鈺芳",
+  "編一處編輯一部經理 簡淑玉",
+  "編一處編輯二部經理 唐全華",
+  "編一處編輯三部經理 李美慧",
+  "編一處美編一部經理 賴玉玲",
+  "編二處副總 李良娉",
+  "編二處編輯四部經理 廖明利",
+  "編二處編輯五部經理 洪郁嵐",
+  "編二處編輯六部經理 李思穎",
+  "編二處編輯七部經理 張瀞予",
+  "編二處編輯八部經理 呂錫寬",
+  "編九部經理 曾國融",
+  "編二處美編二部經理 張淑惠",
 ];
 
 const TEAMS = ["全部隊伍", "第一隊", "第二隊", "第三隊", "第四隊", "第五隊", "第六隊"];
@@ -69,9 +81,45 @@ const writeDraft = (j, d) => {
 const readBackupRows = () => {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.backupScores) || "[]"); } catch { return []; }
 };
-const mergeBackupRows = (judge, payload, updatedAt) => {
+
+function parseJudgeLabel(label) {
+  const parts = String(label || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return {
+      roleTitle: parts.slice(0, -1).join(""),
+      name: parts[parts.length - 1],
+    };
+  }
+  return { roleTitle: "", name: label || "" };
+}
+
+function buildScoreKey(judgeLabel, team, nomineeName) {
+  const { name, roleTitle } = parseJudgeLabel(judgeLabel);
+  const rolePart = roleTitle || "未填職位";
+  const teamPart = team || "未填隊伍";
+  return `${name}_${rolePart}_${teamPart}_${nomineeName}`;
+}
+
+function normalizeSheetRow(r) {
+  return {
+    key: r.key || r["評分鍵值"] || "",
+    judge: r.judge || r["評分人"] || "",
+    roleTitle: r.roleTitle || r["職位"] || "",
+    proposalId: r.proposalId ?? r["提案編號"],
+    nomineeName: r.nomineeName || r["被評分者姓名"] || "",
+    team: r.team || r["隊伍"] || "",
+    score: r.score ?? r["分數"],
+    updatedAt: r.updatedAt || r["更新時間"] || "",
+  };
+}
+
+const mergeBackupRows = (judgeLabel, payload, updatedAt) => {
+  const { name: judgeName, roleTitle } = parseJudgeLabel(judgeLabel);
   const map = new Map(readBackupRows().map((r) => [r.key, r]));
-  payload.forEach((item) => map.set(`${judge}_${item.proposalId}`, { key: `${judge}_${item.proposalId}`, judge, ...item, updatedAt }));
+  payload.forEach((item) => {
+    const key = buildScoreKey(judgeLabel, item.team, item.nomineeName);
+    map.set(key, { key, judge: judgeName, roleTitle, ...item, updatedAt });
+  });
   const next = Array.from(map.values());
   localStorage.setItem(STORAGE_KEYS.backupScores, JSON.stringify(next));
   return next;
@@ -82,24 +130,44 @@ async function fetchAllScoresFromSheet() {
   if (!res.ok) throw new Error(`讀取失敗 (HTTP ${res.status})`);
   const json = await res.json();
   if (!json.ok) throw new Error(json.error || "讀取試算表失敗");
-  return Array.isArray(json.data) ? json.data : [];
+  return Array.isArray(json.data) ? json.data.map(normalizeSheetRow) : [];
 }
 
-async function submitScoresToSheet(judgeName, scoreMap) {
-  const scores = PROPOSALS.filter((p) => scoreMap[p.id] !== undefined && scoreMap[p.id] !== "").map((p) => ({
-    proposalId: p.id, team: p.team, score: Number(scoreMap[p.id]),
-  }));
+async function submitScoresToSheet(judgeLabel, scoreMap) {
+  const { name: judgeName, roleTitle } = parseJudgeLabel(judgeLabel);
+  const scores = PROPOSALS
+    .filter((p) => scoreMap[p.id] !== undefined && scoreMap[p.id] !== "")
+    .map((p) => ({
+      key: buildScoreKey(judgeLabel, p.team, p.name),
+      proposalId: p.id,
+      nomineeName: p.name,
+      team: p.team,
+      score: Number(scoreMap[p.id]),
+    }));
   if (!scores.length) throw new Error("目前沒有任何已輸入的分數可送出");
   const res = await fetch(GAS_WEB_APP_URL, {
     method: "POST", redirect: "follow",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ judge: judgeName, scores }),
+    body: JSON.stringify({
+      judge: judgeName,
+      roleTitle,
+      評分人: judgeName,
+      職位: roleTitle,
+      scores: scores.map((s) => ({
+        ...s,
+        評分鍵值: s.key,
+        提案編號: s.proposalId,
+        被評分者姓名: s.nomineeName,
+        隊伍: s.team,
+        分數: s.score,
+      })),
+    }),
   });
   if (!res.ok) throw new Error(`送出失敗 (HTTP ${res.status})`);
   const json = await res.json();
   if (!json.ok) throw new Error(json.error || "寫入試算表失敗");
   const updatedAt = json.updatedAt || new Date().toISOString();
-  mergeBackupRows(judgeName, scores, updatedAt);
+  mergeBackupRows(judgeLabel, scores, updatedAt);
   return { ...json, updatedAt };
 }
 
@@ -107,20 +175,24 @@ function BrandLogo() {
   const [imgFailed, setImgFailed] = useState(false);
   const src = `${import.meta.env.BASE_URL}logo.png`;
   return (
-    <div className="flex items-center gap-3 min-w-0">
+    <div className="flex flex-col items-start gap-0.5 min-w-0">
       {!imgFailed ? (
-        <img src={src} alt="康軒文教集團" onError={() => setImgFailed(true)} className="h-10 w-auto object-contain shrink-0" />
+        <img
+          src={src}
+          alt="康軒文教集團"
+          onError={() => setImgFailed(true)}
+          className="knsh-logo-plain h-9 sm:h-11 w-auto object-contain shrink-0"
+        />
       ) : (
-        <svg viewBox="0 0 48 48" className="h-10 w-10 shrink-0" aria-label="康軒文教集團">
+        <svg viewBox="0 0 48 48" className="h-9 w-9 shrink-0" aria-label="康軒文教集團">
           <polygon points="24,3 43,14 24,25 5,14" fill="#1e3a8a" />
           <polygon points="5,14 24,25 24,45 5,34" fill="#3730a3" />
           <polygon points="43,14 43,34 24,45 24,25" fill="#65a30d" />
         </svg>
       )}
-      <div className="min-w-0">
-        <div className="text-xs font-semibold text-lime-700">康軒文教集團</div>
-        <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">編務一、二處流程自動化專案</h1>
-      </div>
+      <h1 className="text-[11px] sm:text-sm md:text-base font-bold text-black leading-tight whitespace-nowrap truncate max-w-full">
+        編務一、二處流程自動化專案
+      </h1>
     </div>
   );
 }
@@ -139,7 +211,7 @@ function AdminDashboard() {
       setRows(data);
       localStorage.setItem(STORAGE_KEYS.backupScores, JSON.stringify(data));
     } catch (err) {
-      setRows(readBackupRows());
+      setRows(readBackupRows().map(normalizeSheetRow));
       setErrorMsg(`雲端讀取失敗（改顯示本機備份）：${err.message}`);
     } finally { setLoading(false); }
   };
@@ -148,16 +220,23 @@ function AdminDashboard() {
 
   const summary = useMemo(() => {
     const latest = new Map();
-    rows.forEach((r) => { if (r.key) latest.set(r.key, r); });
+    rows.map(normalizeSheetRow).forEach((r) => { if (r.key) latest.set(r.key, r); });
+    const allRows = Array.from(latest.values());
+
     const stats = PROPOSALS.map((p) => {
-      const matched = Array.from(latest.values()).filter((r) => Number(r.proposalId) === p.id && !Number.isNaN(Number(r.score)));
+      const matched = allRows.filter((r) => {
+        const sameId = Number(r.proposalId) === p.id;
+        const sameName = r.nomineeName && r.nomineeName === p.name;
+        return (sameId || sameName) && !Number.isNaN(Number(r.score));
+      });
       const total = matched.reduce((a, r) => a + Number(r.score), 0);
       return { ...p, count: matched.length, total, avg: matched.length ? total / matched.length : 0 };
     });
     const ranked = [...stats].sort((a, b) => (sortBy === "total" ? b.total - a.total || b.avg - a.avg : b.avg - a.avg || b.total - a.total));
-    const judgeProgress = JUDGES.map((judge) => {
-      const items = Array.from(latest.values()).filter((r) => r.judge === judge);
-      return { judge, count: items.length, lastUpdated: items.map((r) => r.updatedAt).filter(Boolean).sort().pop() || "尚未送出" };
+    const judgeProgress = JUDGES.map((judgeLabel) => {
+      const { name: judgeName } = parseJudgeLabel(judgeLabel);
+      const items = allRows.filter((r) => r.judge === judgeName || r.judge === judgeLabel);
+      return { judge: judgeLabel, count: items.length, lastUpdated: items.map((r) => r.updatedAt).filter(Boolean).sort().pop() || "尚未送出" };
     });
     return { stats, ranked, judgeProgress };
   }, [rows, sortBy]);
@@ -168,7 +247,7 @@ function AdminDashboard() {
   }, [summary.stats, selectedTeam, sortBy]);
 
   const exportCsv = () => {
-    const header = ["提案編號", "隊伍", "單位", "提案人", "主題", "已評人數", "總分", "平均分"];
+    const header = ["提案編號", "隊伍", "單位", "被評分者姓名", "主題", "已評人數", "總分", "平均分"];
     const lines = summary.stats.map((s) => [s.id, s.team, s.unit, s.name, s.title, s.count, s.total, s.avg.toFixed(2)].map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","));
     const blob = new Blob(["\uFEFF" + [header.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -179,12 +258,12 @@ function AdminDashboard() {
   const medals = ["金牌", "銀牌", "銅牌"];
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 py-2.5">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
           <BrandLogo />
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={loadRows} className="min-h-[44px] px-4 rounded-lg bg-blue-900 text-white text-sm font-semibold">{loading ? "更新中..." : "重新整理"}</button>
-            <button type="button" onClick={exportCsv} className="min-h-[44px] px-4 rounded-lg bg-lime-600 text-white text-sm font-semibold">匯出 CSV</button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button type="button" onClick={loadRows} className="min-h-[38px] px-3 rounded-lg bg-[#005aa9] text-white text-xs sm:text-sm font-semibold">{loading ? "更新中..." : "重新整理"}</button>
+            <button type="button" onClick={exportCsv} className="min-h-[38px] px-3 rounded-lg bg-[#76b82a] text-white text-xs sm:text-sm font-semibold">匯出 CSV</button>
           </div>
         </div>
       </header>
@@ -193,24 +272,24 @@ function AdminDashboard() {
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {summary.ranked.slice(0, 3).map((item, idx) => (
             <div key={item.id} className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
-              <div className="text-xs font-bold text-indigo-800">第 {idx + 1} 名・{medals[idx]}</div>
+              <div className="text-xs font-bold text-[#005aa9]">第 {idx + 1} 名・{medals[idx]}</div>
               <div className="mt-1 text-lg font-bold">#{item.id} {item.name}（{item.team}）</div>
               <div className="mt-1 text-sm text-slate-600">{item.title}</div>
               <div className="mt-4 flex items-baseline justify-between border-t border-slate-100 pt-3">
                 <span className="text-xs text-slate-500">已評 {item.count} 人</span>
-                <span className="text-2xl font-extrabold text-blue-900">{item.avg.toFixed(2)} 分</span>
+                <span className="text-2xl font-extrabold text-[#005aa9]">{item.avg.toFixed(2)} 分</span>
               </div>
             </div>
           ))}
         </section>
-        <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2">
+        <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {TEAMS.map((team) => (
-                <button key={team} type="button" onClick={() => setSelectedTeam(team)} className={`min-h-[40px] px-3 rounded-lg text-sm font-semibold ${selectedTeam === team ? "bg-blue-900 text-white" : "bg-slate-100 text-slate-700"}`}>{team}</button>
+                <button key={team} type="button" onClick={() => setSelectedTeam(team)} className={`min-h-[34px] px-2.5 rounded-lg text-xs sm:text-sm font-semibold ${selectedTeam === team ? "bg-[#005aa9] text-white" : "bg-slate-100 text-slate-700"}`}>{team}</button>
               ))}
             </div>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="min-h-[40px] rounded-lg border border-slate-300 px-3 bg-white text-sm">
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="min-h-[34px] rounded-lg border border-slate-300 px-2.5 bg-white text-sm">
               <option value="avg">平均分高到低</option>
               <option value="total">總分高到低</option>
               <option value="id">提案編號</option>
@@ -233,7 +312,7 @@ function AdminDashboard() {
                     <td className="py-2.5 px-2">{row.title}</td>
                     <td className="py-2.5 px-2 text-right">{row.count}</td>
                     <td className="py-2.5 px-2 text-right">{row.total}</td>
-                    <td className="py-2.5 px-2 text-right font-bold text-blue-900">{row.avg.toFixed(2)}</td>
+                    <td className="py-2.5 px-2 text-right font-bold text-[#005aa9]">{row.avg.toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -246,7 +325,7 @@ function AdminDashboard() {
             {summary.judgeProgress.map((jp) => (
               <div key={jp.judge} className="rounded-xl border border-slate-200 p-3 flex items-center justify-between">
                 <div><div className="font-semibold">{jp.judge}</div><div className="text-xs text-slate-500">{jp.lastUpdated}</div></div>
-                <span className="text-sm font-bold text-lime-700">{jp.count} / 33</span>
+                <span className="text-sm font-bold text-[#76b82a]">{jp.count} / 33</span>
               </div>
             ))}
           </div>
@@ -257,47 +336,47 @@ function AdminDashboard() {
 }
 
 function AdminGate() {
-const [authed, setAuthed] = useState(() => sessionStorage.getItem("ksh_admin_ok") === "1");
-const [pwd, setPwd] = useState("");
-const [err, setErr] = useState("");
-if (authed) return <AdminDashboard />;
-const handleUnlock = (e) => {
-e.preventDefault();
-if (pwd === "Kn$hKn$h") {
-  sessionStorage.setItem("ksh_admin_ok", "1");
-  setAuthed(true);
-  setErr("");
-} else {
-  setErr("密碼錯誤，請重新輸入");
+  const [authed, setAuthed] = useState(() => sessionStorage.getItem("ksh_admin_ok") === "1");
+  const [pwd, setPwd] = useState("");
+  const [err, setErr] = useState("");
+  if (authed) return <AdminDashboard />;
+  const handleUnlock = (e) => {
+    e.preventDefault();
+    if (pwd === "Kn$hKn$h") {
+      sessionStorage.setItem("ksh_admin_ok", "1");
+      setAuthed(true);
+      setErr("");
+    } else {
+      setErr("密碼錯誤，請重新輸入");
+    }
+  };
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#0b192c] px-4">
+      <form onSubmit={handleUnlock} className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#13263f] p-6 shadow-xl space-y-4">
+        <h1 className="text-xl font-bold text-white text-center">後台管理驗證</h1>
+        <input
+          type="password"
+          value={pwd}
+          onChange={(e) => setPwd(e.target.value)}
+          placeholder="請輸入管理密碼"
+          className="w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          autoFocus
+        />
+        {err && <p className="text-sm text-rose-400">{err}</p>}
+        <button type="submit" className="w-full rounded-lg bg-[#005aa9] hover:bg-[#003f7a] py-2 font-semibold text-white transition">
+          解鎖後台
+        </button>
+      </form>
+    </div>
+  );
 }
-};
-return (
-<div className="min-h-screen flex items-center justify-center bg-[#0b192c] px-4">
-  <form onSubmit={handleUnlock} className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#13263f] p-6 shadow-xl space-y-4">
-    <h1 className="text-xl font-bold text-white text-center">後台管理驗證</h1>
-    <input
-      type="password"
-      value={pwd}
-      onChange={(e) => setPwd(e.target.value)}
-      placeholder="請輸入管理密碼"
-      className="w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-      autoFocus
-    />
-    {err && <p className="text-sm text-rose-400">{err}</p>}
-    <button type="submit" className="w-full rounded-lg bg-blue-600 hover:bg-blue-500 py-2 font-semibold text-white transition">
-      解鎖後台
-    </button>
-  </form>
-</div>
-);
-}
+
 export default function App() {
   const [adminMode, setAdminMode] = useState(() => isAdminRoute());
   const [currentJudge, setCurrentJudge] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem(STORAGE_KEYS.currentJudge) || ""));
   const [selectedJudge, setSelectedJudge] = useState(() => (typeof window === "undefined" ? JUDGES[0] : localStorage.getItem(STORAGE_KEYS.currentJudge) || localStorage.getItem(STORAGE_KEYS.lastJudge) || JUDGES[0]));
   const [scores, setScores] = useState(() => readDraft(typeof window === "undefined" ? "" : localStorage.getItem(STORAGE_KEYS.currentJudge) || ""));
   const [selectedTeam, setSelectedTeam] = useState("全部隊伍");
-  const [syncState, setSyncState] = useState("已連線 Google Sheets");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState("");
 
@@ -309,10 +388,17 @@ export default function App() {
 
   const visibleProposals = useMemo(() => (selectedTeam === "全部隊伍" ? PROPOSALS : PROPOSALS.filter((p) => p.team === selectedTeam)), [selectedTeam]);
   const progressSummary = useMemo(() => {
-    const vals = Object.values(scores).filter((v) => v !== "" && v !== undefined);
+    const scope = selectedTeam === "全部隊伍" ? PROPOSALS : PROPOSALS.filter((p) => p.team === selectedTeam);
+    const vals = scope
+      .map((p) => scores[p.id])
+      .filter((v) => v !== "" && v !== undefined && !Number.isNaN(Number(v)));
     const total = vals.reduce((a, v) => a + Number(v), 0);
-    return { count: vals.length, avg: vals.length ? (total / vals.length).toFixed(1) : "0.0" };
-  }, [scores]);
+    return {
+      count: vals.length,
+      totalCount: scope.length,
+      avg: vals.length ? (total / vals.length).toFixed(1) : "0.0",
+    };
+  }, [scores, selectedTeam]);
   const teamCounts = useMemo(() => {
     const map = {};
     TEAMS.slice(1).forEach((team) => {
@@ -342,84 +428,138 @@ export default function App() {
     const clamped = Math.max(0, Math.min(100, Number(rawValue)));
     if (Number.isNaN(clamped)) return;
     setScores((prev) => { const next = { ...prev, [proposalId]: clamped }; writeDraft(currentJudge, next); return next; });
-    setSyncState("暫存於本機");
   };
   const handleSubmit = async () => {
-    setSubmitting(true); setFeedback(""); setSyncState("同步中...");
+    setSubmitting(true); setFeedback("");
     try {
       const result = await submitScoresToSheet(currentJudge, scores);
-      setSyncState("已連線 Google Sheets");
       setFeedback(`已送出 ${result.count} 筆分數（有則覆蓋、無則新增）。`);
     } catch (err) {
-      setSyncState("暫存於本機");
-      setFeedback(`雲端送出失敗，已保留在本機備份：${err.message}`);
+      setFeedback(`雲端送出失敗：${err.message}`);
     } finally { setSubmitting(false); }
   };
 
   if (!currentJudge) {
     return (
       <div className="min-h-dvh bg-slate-50 flex flex-col">
-        <header className="bg-white border-b border-slate-200 px-4 py-3"><div className="max-w-3xl mx-auto"><BrandLogo /></div></header>
+        <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 py-3">
+          <div className="max-w-3xl mx-auto"><BrandLogo /></div>
+        </header>
         <main className="flex-1 flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-6 shadow-sm space-y-5">
             <div><h2 className="text-xl font-bold">請選擇評分長官</h2><p className="text-sm text-slate-500 mt-1">登入後會自動記憶身分；重新整理可快速回到評分頁。</p></div>
             <select value={selectedJudge} onChange={(e) => setSelectedJudge(e.target.value)} className="w-full min-h-[48px] rounded-xl border border-slate-300 px-4 text-base bg-white">
               {JUDGES.map((j) => <option key={j} value={j}>{j}</option>)}
             </select>
-            <button type="button" onClick={handleEnter} className="w-full min-h-[48px] rounded-xl bg-blue-900 text-white text-base font-bold">進入評分</button>
+            <button type="button" onClick={handleEnter} className="w-full min-h-[48px] rounded-xl bg-[#005aa9] text-white text-base font-bold">進入評分</button>
           </div>
         </main>
       </div>
     );
   }
 
+  const { name: judgeName, roleTitle: judgeRole } = parseJudgeLabel(currentJudge);
+  const subTeams = TEAMS.slice(1);
+
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900 pb-24">
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
-        <div className="max-w-5xl mx-auto px-4 py-3 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <BrandLogo />
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-sm sm:text-base font-bold text-blue-900">{currentJudge}</span>
-              <button type="button" onClick={handleLogout} className="min-h-[40px] px-3.5 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 bg-white">登出</button>
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-sm">
+        <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <BrandLogo />
             </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm bg-slate-100 rounded-xl px-3.5 py-2">
-            <div className="flex flex-wrap items-center gap-4">
-              <span>已評：<strong>{progressSummary.count}</strong> / 33</span>
-              <span>平均分：<strong>{progressSummary.avg}</strong></span>
-              <span className="text-lime-700 font-semibold">{syncState}</span>
-            </div>
-            <button type="button" disabled={submitting} onClick={handleSubmit} className="min-h-[40px] px-4 rounded-lg bg-lime-600 text-white font-bold disabled:opacity-50">{submitting ? "送出中..." : "送出評分"}</button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {TEAMS.map((team) => (
-              <button key={team} type="button" onClick={() => setSelectedTeam(team)} className={`min-h-[40px] px-3 rounded-lg text-xs sm:text-sm font-semibold ${selectedTeam === team ? "bg-blue-900 text-white" : "bg-slate-100 text-slate-700"}`}>
-                {team === "全部隊伍" ? team : `${team} ${teamCounts[team]}`}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="text-right leading-tight max-w-[160px] sm:max-w-[260px]">
+                <div className="text-xs sm:text-sm font-bold text-black whitespace-nowrap truncate">{judgeName}</div>
+                {judgeRole && <div className="text-[10px] sm:text-xs font-medium text-slate-600 whitespace-nowrap truncate">{judgeRole}</div>}
+              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleSubmit}
+                className="min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-lg bg-[#76b82a] text-white text-xs sm:text-sm font-bold whitespace-nowrap disabled:opacity-50"
+              >
+                {submitting ? "送出中..." : "送出評分"}
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="knsh-logout-btn min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-lg bg-[#8b1e24] hover:bg-[#6d1419] text-white text-xs sm:text-sm font-bold whitespace-nowrap"
+              >
+                登出
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-xs sm:text-sm bg-slate-100 rounded-xl px-3 py-1.5">
+            <div className="flex items-center gap-3 sm:gap-4 whitespace-nowrap">
+              <span>已評：<strong>{progressSummary.count}</strong> / {progressSummary.totalCount}</span>
+              <span>平均分：<strong>{progressSummary.avg}</strong></span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedTeam("全部隊伍")}
+              className={`knsh-team-btn min-h-[30px] sm:min-h-[32px] px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition border ${
+                selectedTeam === "全部隊伍"
+                  ? "is-active bg-[#005aa9] text-white border-[#003f7a] ring-2 ring-[#76b82a]"
+                  : "bg-white text-slate-900 border-slate-300 hover:bg-slate-50"
+              }`}
+            >
+              全部隊伍
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            {subTeams.map((team) => {
+              const active = selectedTeam === team;
+              const list = PROPOSALS.filter((p) => p.team === team);
+              const done = list.filter((p) => scores[p.id] !== undefined && scores[p.id] !== "").length;
+              const complete = list.length > 0 && done === list.length;
+              const inlineStyle = active
+                ? { backgroundColor: "#005aa9", color: "#ffffff", border: "2px solid #003f7a" }
+                : complete
+                  ? { backgroundColor: "#e8f5d8", color: "#2f5e08", border: "2px solid #76b82a" }
+                  : { backgroundColor: "#ffffff", color: "#0f2942", border: "1px solid #cbd5e1" };
+              return (
+                <button
+                  key={team}
+                  type="button"
+                  onClick={() => setSelectedTeam(team)}
+                  style={inlineStyle}
+                  className="min-h-[30px] px-1.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center whitespace-nowrap transition"
+                >
+                  {team} {done}/{list.length}
+                </button>
+              );
+            })}
           </div>
         </div>
       </header>
-      <main className="max-w-5xl mx-auto p-4 space-y-3">
-        {feedback && <div className="rounded-xl bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-blue-900 font-medium">{feedback}</div>}
+      <main className="max-w-5xl mx-auto p-3 sm:p-4 space-y-3">
+        {feedback && <div className="rounded-xl bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-[#005aa9] font-medium">{feedback}</div>}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {visibleProposals.map((p) => {
             const value = scores[p.id] ?? "";
+            const isScored = value !== "";
             return (
-              <section key={p.id} className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+              <section
+                key={p.id}
+                className={`rounded-2xl p-4 shadow-sm space-y-3 ${
+                  isScored ? "knsh-card-scored" : "knsh-card-unscored"
+                }`}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-blue-900 text-white text-xs font-bold">#{p.id}</span>
+                    <span className="knsh-badge-id px-2 py-0.5 rounded-md text-xs font-bold">#{p.id}</span>
                     <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 text-xs font-semibold">{p.team}</span>
-                    <span className="text-xs text-slate-500">{p.unit}</span>
                   </div>
                   <div className="text-sm font-bold shrink-0">{p.name}{p.isLeader && <span className="ml-1 px-1.5 py-0.5 rounded bg-lime-100 text-lime-800 text-[11px]">隊長</span>}</div>
                 </div>
                 <div className="text-sm sm:text-base font-medium text-slate-800">{p.title}</div>
                 <div className="flex items-center gap-3 pt-1">
-                  <input type="range" min={0} max={100} value={value === "" ? 0 : value} onChange={(e) => handleScoreChange(p.id, e.target.value)} className="flex-1 h-8 accent-blue-900 cursor-pointer" />
-                  <input type="number" min={0} max={100} value={value} placeholder="0-100" onChange={(e) => handleScoreChange(p.id, e.target.value)} className="w-20 min-h-[44px] rounded-xl border border-slate-300 text-center text-base font-bold text-blue-900" />
+                  <input type="range" min={0} max={100} value={value === "" ? 0 : value} onChange={(e) => handleScoreChange(p.id, e.target.value)} className="flex-1 h-8 accent-[#005aa9] cursor-pointer" />
+                  <input type="number" min={0} max={100} value={value} placeholder="0-100" onChange={(e) => handleScoreChange(p.id, e.target.value)} className="w-20 min-h-[44px] rounded-xl border border-slate-300 text-center text-base font-bold text-[#005aa9]" />
                 </div>
               </section>
             );
@@ -429,4 +569,5 @@ export default function App() {
     </div>
   );
 }
+
 
