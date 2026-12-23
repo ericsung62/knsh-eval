@@ -63,3 +63,35 @@ nav img {
   color: #ffffff !important;
   border: 1px solid #6d1419 !important;
 }
+.knsh-mystery-pulse {
+  animation: knshPulseGlow 2.2s ease-in-out infinite;
+}
+
+.knsh-reveal-pop {
+  animation: knshRevealPop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.knsh-confetti {
+  position: absolute;
+  top: -12px;
+  width: 10px;
+  height: 16px;
+  border-radius: 2px;
+  animation: knshConfettiFall 2.4s ease-out forwards;
+}
+
+@keyframes knshPulseGlow {
+  0%, 100% { box-shadow: 0 0 0 rgba(118, 184, 42, 0); }
+  50% { box-shadow: 0 0 24px rgba(118, 184, 42, 0.28); }
+}
+
+@keyframes knshRevealPop {
+  0% { opacity: 0.35; transform: translateY(28px) scale(0.92) rotateX(18deg); }
+  65% { transform: translateY(-6px) scale(1.03) rotateX(0deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotateX(0deg); }
+}
+
+@keyframes knshConfettiFall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(95vh) rotate(540deg); opacity: 0; }
+}
