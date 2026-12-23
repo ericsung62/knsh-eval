@@ -14,18 +14,8 @@ const JUDGES = [
   "董事長 李萬吉",
   "總經理 黃輝鐘",
   "編一處副總 林鈺芳",
-  "編一處編輯一部經理 簡淑玉",
-  "編一處編輯二部經理 唐全華",
-  "編一處編輯三部經理 李美慧",
-  "編一處美編一部經理 賴玉玲",
   "編二處副總 李良娉",
-  "編二處編輯四部經理 廖明利",
-  "編二處編輯五部經理 洪郁嵐",
-  "編二處編輯六部經理 李思穎",
-  "編二處編輯七部經理 張瀞予",
-  "編二處編輯八部經理 呂錫寬",
-  "編二處編輯九部經理 曾國融",
-  "編二處美編二部經理 張淑惠",
+  "資訊部經理 黃璽錚",
 ];
 
 const TEAMS = ["全部隊伍", "第一隊", "第二隊", "第三隊", "第四隊", "第五隊", "第六隊"];
@@ -364,7 +354,7 @@ const judgeProgress = JUDGES.map((judgeLabel) => {
           </div>
         </section>
         <section className="rounded-2xl bg-white border border-slate-200 p-4">
-          <h2 className="text-base font-bold mb-3">15 位評分長官繳交進度</h2>
+          <h2 className="text-base font-bold mb-3">5 位評分長官繳交進度</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {summary.judgeProgress.map((jp) => (
           <div
