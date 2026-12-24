@@ -729,7 +729,7 @@ function App() {
       setScores((prev) => { const next = { ...prev }; delete next[proposalId]; writeDraft(currentJudge, next); return next; });
       return;
     }
-    const clamped = Math.max(1, Math.min(10, Number(rawValue)));
+    const clamped = Math.max(1, Math.min(100, Number(rawValue)));
     if (Number.isNaN(clamped)) return;
     setScores((prev) => { const next = { ...prev, [proposalId]: clamped }; writeDraft(currentJudge, next); return next; });
   };
@@ -862,8 +862,8 @@ function App() {
                 </div>
                 <div className="text-sm sm:text-base font-medium text-slate-800">{p.title}</div>
                 <div className="flex items-center gap-3 pt-1">
-                  <input type="range" min={1} max={10} value={value === "" ? 1 : value} onChange={(e) => handleScoreChange(p.id, e.target.value)} className="flex-1 h-8 accent-[#005aa9] cursor-pointer" />
-                  <input type="number" min={1} max={10} value={value} placeholder="1-10" onChange={(e) => handleScoreChange(p.id, e.target.value)} className="w-20 min-h-[44px] rounded-xl border border-slate-300 text-center text-base font-bold text-[#005aa9]" />
+                  <input type="range" min={1} max={100} value={value === "" ? 1 : value} onChange={(e) => handleScoreChange(p.id, e.target.value)} className="flex-1 h-8 accent-[#005aa9] cursor-pointer" />
+                  <input type="number" min={1} max={100} value={value} placeholder="1-100" onChange={(e) => handleScoreChange(p.id, e.target.value)} className="w-20 min-h-[44px] rounded-xl border border-slate-300 text-center text-base font-bold text-[#005aa9]" />
                 </div>
               </section>
             );
